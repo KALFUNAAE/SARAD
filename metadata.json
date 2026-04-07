@@ -1,0 +1,5 @@
+{
+  "name": "Sard - Passenger Operations Management",
+  "description": "A smart educational platform for customs officers to learn from realistic field scenarios and AI-powered story generation.",
+  "requestFramePermissions": ["microphone"]
+}

@@ -1,0 +1,74 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: comments
+    // Document ID: auto-generated
+    // Fields:
+    //   - storyId: string (required) - ID of the story
+    //   - userId: string (required) - UID of the author
+    //   - userName: string (required) - Name of the author
+    //   - content: string (required, 1-500 chars) - Comment text
+    //   - rating: number (optional, 1-5) - Feedback rating
+    //   - createdAt: timestamp (required) - Creation time
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "lukayz10@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidComment(data) {
+      return data.storyId is string && data.storyId.size() > 0 &&
+             data.userId is string && data.userId == request.auth.uid &&
+             data.userName is string && data.userName.size() > 0 && data.userName.size() < 100 &&
+             data.content is string && data.content.size() > 0 && data.content.size() <= 500 &&
+             (!('rating' in data) || (data.rating is number && data.rating >= 1 && data.rating <= 5)) &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /comments/{commentId} {
+      // Anyone authenticated can read comments to see community feedback
+      allow read: if isAuthenticated();
+      
+      // Users can create their own comments
+      allow create: if isAuthenticated() && isValidComment(request.resource.data);
+      
+      // Users can update their own comments (only content and rating)
+      allow update: if isOwner(resource.data.userId) && 
+                       isValidComment(request.resource.data) &&
+                       request.resource.data.userId == resource.data.userId &&
+                       request.resource.data.storyId == resource.data.storyId &&
+                       request.resource.data.createdAt == resource.data.createdAt;
+      
+      // Users or admins can delete comments
+      allow delete: if isOwner(resource.data.userId) || isAdmin();
+    }
+
+    // Default deny
+    match /{path=**} {
+      allow read, write: if false;
+    }
+  }
+}
